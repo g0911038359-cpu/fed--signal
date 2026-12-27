@@ -74,5 +74,41 @@ table{{width:100%;border-collapse:collapse;font-size:.85rem}}td,th{{border:1px s
 <p>過去統計不代表未來，非投資建議。</p>
 <script>Plotly.newPlot("c",{json.dumps(traces, ensure_ascii=False)},{json.dumps(layout)},{{responsive:true}})</script>
 </body></html>"""
+# ===== 逐年、逐月統計 =====
+def cell(v):
+    if pd.isna(v):
+        return "<td>-</td>"
+    return f'<td style="color:{"#c22f2f" if v > 0 else "#087a4b"}">{v:+.1f}</td>'
+
+def grid(head, rows):
+    return ('<div style="overflow-x:auto"><table><tr>' + "".join(f"<th>{c}</th>" for c in head)
+            + "</tr>" + "".join(rows) + "</table></div>")
+
+yr = df.groupby(df.index.year).last().pct_change(fill_method=None) * 100
+rate_y = h.rate.groupby(h.index.year).last()
+extra = "<h2>每年漲跌 %</h2><p>紅漲綠跌。美元兌台幣為正＝台幣貶值。今年只算到最新完成的月份。</p>"
+extra += grid(["年"] + list(df.columns) + ["年底利率"],
+              [f"<tr><th>{y}</th>" + "".join(cell(v) for v in yr.loc[y]) + f"<td>{rate_y[y]}</td></tr>"
+               for y in yr.index[::-1]])
+
+rows = []
+for m in range(1, 13):
+    r = f"<tr><th>{m}月</th>"
+    for a in assets:
+        v = ret.loc[ret.index.month == m, a].dropna()
+        r += "<td>-</td>" if v.empty else f"<td>{(v > 0).mean():.0%}／{v.mean():+.1f}%（{len(v)}年）</td>"
+    rows.append(r + "</tr>")
+extra += "<h2>各月份統計：上漲機率／平均漲跌</h2>" + grid(["月份"] + assets, rows)
+
+extra += "<h2>逐月漲跌 %</h2><p>點名稱展開。</p>"
+for a in df.columns:
+    rows = []
+    for y in sorted(set(ret.index.year), reverse=True):
+        v = ret.loc[ret.index.year == y, a]
+        v.index = v.index.month
+        rows.append(f"<tr><th>{y}</th>" + "".join(cell(v.get(m, float("nan"))) for m in range(1, 13)) + "</tr>")
+    extra += f"<details><summary>{a}</summary>" + grid(["年"] + [f"{m}月" for m in range(1, 13)], rows) + "</details>"
+page = page.replace("<p>過去統計", extra + "<p>過去統計")
+
 open("tw.html", "w", encoding="utf-8").write(page)
 print("完成：tw.html")
